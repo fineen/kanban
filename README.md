@@ -63,8 +63,8 @@ npm run dist:mac
 
 产物位于 `release/`：
 
-- `TaskKanban-1.0.0-arm64.dmg` / `TaskKanban-1.0.0-arm64-mac.zip`（Apple Silicon）
-- `TaskKanban-1.0.0-x64.dmg` / `TaskKanban-1.0.0-x64-mac.zip`（Intel）
+- `TaskKanban-1.0.0-arm64.dmg` / `TaskKanban-1.0.0-arm64.zip`（Apple Silicon）
+- `TaskKanban-1.0.0-x64.dmg` / `TaskKanban-1.0.0-x64.zip`（Intel）
 
 安装：打开对应架构的 dmg，将「任务看板」拖入「应用程序」。应用未签名，首次打开如提示无法验证开发者，请在「应用程序」中右键点击「任务看板」选择「打开」，或执行：
 
