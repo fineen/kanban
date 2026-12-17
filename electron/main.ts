@@ -57,11 +57,15 @@ function createWindow(): void {
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
   const devUrl = process.env.ELECTRON_RENDERER_URL
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (devUrl && url.startsWith(devUrl)) return
+    event.preventDefault()
+  })
   if (devUrl) {
     void mainWindow.loadURL(devUrl)
   } else {

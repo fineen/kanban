@@ -18,7 +18,7 @@
 ## 环境要求
 
 - macOS 12+（图标生成依赖系统自带 `iconutil`）
-- Node.js >= 20.9（建议 22 LTS）、npm
+- Node.js >= 22.13（推荐 22 LTS 或 24，`node:sqlite` 需要该版本以上才能免参数使用）、npm
 
 ## 快速开始
 

@@ -182,6 +182,14 @@ export function openDatabase(filename: string): KanbanDb {
     rows.forEach((row, index) => update.run(index, row.id))
   }
 
+  const renumberProjects = (): void => {
+    const rows = db
+      .prepare('SELECT id FROM projects ORDER BY position ASC, id ASC')
+      .all() as unknown as { id: number }[]
+    const update = db.prepare('UPDATE projects SET position = ? WHERE id = ?')
+    rows.forEach((row, index) => update.run(index, row.id))
+  }
+
   const renumberTasks = (stageId: number): void => {
     const rows = db
       .prepare('SELECT id FROM tasks WHERE stage_id = ? ORDER BY position ASC, id ASC')
@@ -235,6 +243,7 @@ export function openDatabase(filename: string): KanbanDb {
       tx(() => {
         db.prepare('DELETE FROM tasks WHERE stage_id IN (SELECT id FROM stages WHERE project_id = ?)').run(id)
         db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+        renumberProjects()
       })
     },
 
@@ -345,7 +354,11 @@ export function openDatabase(filename: string): KanbanDb {
       const dueDate = cleanDate(rawInput.dueDate, '截止时间')
       return tx(() => {
         const existing = getTaskRow(id)
-        getStageRow(stageId)
+        const existingStage = getStageRow(existing.stage_id)
+        const targetStage = getStageRow(stageId)
+        if (existingStage.project_id !== targetStage.project_id) {
+          throw new DbError('不能移动到其他项目的阶段')
+        }
         db.prepare(
           `UPDATE tasks
            SET stage_id = ?, title = ?, content = ?, start_date = ?, due_date = ?, updated_at = datetime('now')
@@ -369,7 +382,11 @@ export function openDatabase(filename: string): KanbanDb {
       if (typeof rawToIndex !== 'number' || !Number.isInteger(rawToIndex)) throw new DbError('参数无效')
       return tx(() => {
         const existing = getTaskRow(id)
-        getStageRow(toStageId)
+        const fromStage = getStageRow(existing.stage_id)
+        const toStage = getStageRow(toStageId)
+        if (fromStage.project_id !== toStage.project_id) {
+          throw new DbError('不能移动到其他项目的阶段')
+        }
         const siblings = db
           .prepare('SELECT id FROM tasks WHERE stage_id = ? AND id != ? ORDER BY position ASC, id ASC')
           .all(toStageId, id) as unknown as { id: number }[]

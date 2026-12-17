@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project, Stage, Task, TaskInput } from '../shared/types'
 import { api, call, errorMessage } from '../lib/api'
 import { optimisticMove } from '../lib/board'
@@ -50,6 +50,19 @@ function KanbanApp() {
     null,
   )
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
+  const boardRequestRef = useRef(0)
+  const currentProjectIdRef = useRef<number | null>(null)
+  currentProjectIdRef.current = currentProjectId
+
+  useEffect(() => {
+    const preventDefault = (event: Event) => event.preventDefault()
+    window.addEventListener('dragover', preventDefault)
+    window.addEventListener('drop', preventDefault)
+    return () => {
+      window.removeEventListener('dragover', preventDefault)
+      window.removeEventListener('drop', preventDefault)
+    }
+  }, [])
 
   const reloadProjects = useCallback(
     async (preferId?: number | null) => {
@@ -74,14 +87,17 @@ function KanbanApp() {
 
   const reloadBoard = useCallback(
     async (projectId: number) => {
+      const requestId = ++boardRequestRef.current
       try {
         const [stageList, taskList] = await Promise.all([
           call(api().stages.list(projectId)),
           call(api().tasks.list(projectId)),
         ])
+        if (requestId !== boardRequestRef.current || projectId !== currentProjectIdRef.current) return
         setStages(stageList)
         setTasks(taskList)
       } catch (error) {
+        if (requestId !== boardRequestRef.current || projectId !== currentProjectIdRef.current) return
         toast.error(errorMessage(error))
       }
     },
@@ -89,11 +105,10 @@ function KanbanApp() {
   )
 
   useEffect(() => {
-    if (currentProjectId == null) {
-      setStages([])
-      setTasks([])
-      return
-    }
+    boardRequestRef.current += 1
+    setStages([])
+    setTasks([])
+    if (currentProjectId == null) return
     void reloadBoard(currentProjectId)
   }, [currentProjectId, reloadBoard])
 

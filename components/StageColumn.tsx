@@ -36,6 +36,7 @@ export default function StageColumn({
 
   useEffect(() => {
     if (!editing) return
+    skipBlurRef.current = false
     setDraft(stage.name)
     const timer = setTimeout(() => {
       inputRef.current?.focus()

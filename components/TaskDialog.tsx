@@ -53,11 +53,11 @@ export default function TaskDialog({
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !confirmDelete) onClose()
+      if (event.key === 'Escape' && !confirmDelete && !saving) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, confirmDelete, onClose])
+  }, [open, confirmDelete, saving, onClose])
 
   if (!open) return null
 

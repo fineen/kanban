@@ -6,6 +6,9 @@
   "description": "任务看板 - 个人任务看板桌面应用",
   "author": "任务看板",
   "main": "dist-electron/main.js",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "concurrently -k -n next,electron -c blue,green \"next dev -p 3000\" \"node scripts/dev-electron.mjs\"",
     "build:next": "next build",
