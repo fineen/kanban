@@ -46,7 +46,7 @@
 ```
 ┌─────────────────────────── Electron 主进程 ───────────────────────────┐
 │  main.ts  窗口/生命周期/单实例锁/IPC 注册                              │
-│  db.ts    better-sqlite3 打开 userData/kanban.db，建表、CRUD、事务排序 │
+│  db.ts    node:sqlite 打开 userData/kanban.db，建表、CRUD、事务排序   │
 └───────────────▲───────────────────────────────────────────────────────┘
                 │ ipcMain.handle / ipcRenderer.invoke
 ┌───────────────┴──────── Electron Preload ─────────────────────────────┐
@@ -120,7 +120,7 @@ CREATE INDEX idx_tasks_stage ON tasks(stage_id, position);
 ```
 
 - 任务只通过 `stage_id` 关联阶段，所属项目由阶段推导，避免数据不一致。
-- `stages.project_id` 级联删除：删除项目时自动清除阶段及其任务。
+- `stages.project_id` 级联删除：删除项目时清除阶段。由于任务的 `RESTRICT` 约束会阻止阶段被级联删除，`removeProject` 在事务中先删除该项目下的全部任务，再删除项目（阶段随项目级联删除）。
 - `tasks.stage_id` 使用 `RESTRICT`：数据库层兜底保证「有任务的阶段不可删除」；界面层同时禁用删除按钮并提示原因。
 - `position` 为从 0 开始的整数；新建或移动后在事务中重新编号，保证连续有序。
 - 日期以 `yyyy-MM-dd` 文本或 `NULL` 存储，排序和比较按字典序即可。
@@ -202,31 +202,31 @@ kanban/
 
 ### 6.1 构建脚本
 
-- `esbuild` 将 `electron/main.ts`、`electron/preload.ts` 分别打包为 CJS 输出到 `dist-electron/`，`better-sqlite3` 标记为 external。
-- `better-sqlite3` 为原生模块，安装后通过 `electron-builder install-app-deps` 针对 Electron 重新编译。
+- 数据库驱动采用 Node.js 内置的 `node:sqlite`（`DatabaseSync`），不使用 `better-sqlite3` 等原生模块：Electron 45 与系统 Node 22 均内置该模块，无需针对 Electron ABI 重编译，`vitest` 可直接在系统 Node 下测试，且 arm64 主机交叉打包 x64 时无需处理原生二进制，双架构打包更可靠。
+- `esbuild` 将 `electron/main.ts`、`electron/preload.ts` 分别打包为 CJS 输出到 `dist-electron/`，`electron` 标记为 external；`node:sqlite` 等内置模块由 esbuild 自动保持 external。全部依赖均为构建期依赖（`devDependencies`），运行时主进程包已自带所需代码，`electron-builder` 无需携带 `node_modules`。
 - npm scripts：
-  - `dev`：并行启动 `next dev`、esbuild watch、等待 `localhost:3000` 后启动 Electron。
+  - `dev`：`concurrently` 并行启动 `next dev -p 3000` 与 `scripts/dev-electron.mjs`（esbuild 打包主进程、等待 `localhost:3000` 就绪后启动 Electron）。
   - `build`：`next build` + esbuild 打包主进程。
-  - `test`：`vitest run`，覆盖 `electron/db.ts`。
+  - `test`：`vitest run`，覆盖 `electron/db.ts`、`lib/date.ts`、`lib/board.ts`。
   - `icons`：运行 `scripts/generate-icons.mjs`。
-  - `dist:mac`：`npm run build && electron-builder --mac --arm64 --x64`。
+  - `dist:mac`：`npm run build` 后以 npmmirror 镜像环境变量执行 `electron-builder --mac --arm64 --x64`，同时设置 `CSC_IDENTITY_AUTO_DISCOVERY=false` 跳过签名发现。
 
 ### 6.2 中国镜像
 
 - `.npmrc`：`registry=https://registry.npmmirror.com`、`electron_mirror=https://npmmirror.com/mirrors/electron/`、`electron_builder_binaries_mirror=https://npmmirror.com/mirrors/electron-builder-binaries/`。
-- 原生模块重编译所需的 Electron 头文件同样走 `ELECTRON_MIRROR` 指向的 npmmirror 镜像；`sharp`（仅图标生成使用）走 npm 镜像。
+- `electron-builder.yml` 中 `electronDownload.mirror` 指向 npmmirror 的 Electron 镜像；`dist:mac` 脚本显式传入 `ELECTRON_MIRROR`、`ELECTRON_BUILDER_BINARIES_MIRROR` 环境变量；`sharp`（仅图标生成使用）随 npm 镜像安装。
 - README 中说明镜像配置，并给出可切换回官方源的注释方式。
 
 ## 7. Logo 与打包
 
 - **Logo 设计**：圆角方形渐变底（靛蓝到蓝紫），内部为三列白色看板列与错落的卡片图形，其中一张卡片用亮色强调，体现「拖拽流转的任务看板」。
-- **尺寸规范**：源图 1024×1024 PNG；按 macOS 11+ HIG，主体圆角矩形约占画布 824×824 并居中留白；`generate-icons.mjs` 用 `sharp` 从 SVG 渲染 PNG，再用系统自带 `sips` 缩放至 16/32/128/256/512 及 @2x 尺寸，`iconutil` 合成 `build/icon.icns`。
-- 侧栏顶部显示 `public/logo.png`（小尺寸图标）。
-- **electron-builder**：`appId: com.kanban.tasks`，`productName: 任务看板`，`mac.target: dmg + zip`，`mac.icon: build/icon.icns`，`mac.category: public.app-category.productivity`，输出到 `release/`；`files` 包含 `out/`、`dist-electron/` 与生产依赖；不配置签名与公证（个人本机使用）。
+- **尺寸规范**：源图 1024×1024 PNG；按 macOS 11+ HIG，主体圆角矩形约占画布 824×824 并居中留白；`generate-icons.mjs` 用 `sharp` 直接从 SVG 按各尺寸渲染 PNG（`16/32/128/256/512` 及 `@2x`），再用系统自带 `iconutil` 合成 `build/icon.icns`。
+- 侧栏顶部显示 `public/logo.png`（1024 源图）。
+- **electron-builder**：`appId: com.kanban.tasks`，`productName: 任务看板`，`mac.target: dmg + zip`，`mac.icon: build/icon.icns`，`mac.category: public.app-category.productivity`，输出到 `release/`，`artifactName: TaskKanban-${version}-${arch}.${ext}`；`files` 只包含 `out/`、`dist-electron/` 与 `package.json`（无运行时 `node_modules`）；不配置签名与公证（个人本机使用）。
 
 ## 8. 测试策略
 
-- **单元测试（vitest）**：对 `electron/db.ts` 用临时文件数据库测试——项目 CRUD 与级联删除、阶段排序与重命名、非空阶段删除被拒绝、空阶段删除后重排、任务创建默认归属阶段、任务字段校验、任务跨阶段移动与同列重排后 `position` 连续、编辑任务修改阶段、删除任务后重排、日期格式校验。
+- **单元测试（vitest）**：对 `electron/db.ts` 用内存/临时文件数据库测试——项目 CRUD 与级联删除、阶段排序与重命名、非空阶段删除被拒绝、空阶段删除后重排、任务创建默认归属阶段、任务字段校验、任务跨阶段移动与同列重排后 `position` 连续、编辑任务修改阶段、删除任务后重排、日期格式校验；对 `lib/date.ts` 测试日期格式化与逾期判断；对 `lib/board.ts` 测试乐观移动的本地重排逻辑。
 - **构建验证**：`npm run build` 通过；`npm run dev` 启动应用并手工走通主要流程；`npm run dist:mac` 产出 arm64 与 x64 的 dmg/zip。
 - 遵循 superpowers 的 test-driven-development：先写失败的数据库测试，再实现。
 
