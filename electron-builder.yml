@@ -1,0 +1,23 @@
+appId: com.kanban.tasks
+productName: 任务看板
+copyright: Copyright © 2026
+artifactName: "TaskKanban-${version}-${arch}.${ext}"
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - dist-electron/**
+  - package.json
+asar: true
+npmRebuild: false
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
+mac:
+  target:
+    - dmg
+    - zip
+  icon: build/icon.icns
+  category: public.app-category.productivity
+  hardenedRuntime: false
+  gatekeeperAssess: false
